@@ -5,20 +5,15 @@
      그 게이트를 통과해 계속 개발/테스트할 수 있다. 양벌돔 쪽은 플래그와
      무관하게 항상 그대로 동작한다. */
   window.__TNM_DEV__ = true;
-  /* api.github.com의 commits/main 응답도 최대 60초 캐싱됨(실측 확인,
-     gjcs_reserve_bookmarklet 세션 참고) - fetch의 cache:'no-store'는 서버/
-     중간 프록시 캐시는 못 막으므로 타임스탬프 쿼리로 우회한다. */
+  /* api.github.com/commits/main으로 SHA를 먼저 물어보던 방식은 인증 없이
+     시간당 60회 한도가 있어 개발 중 반복 테스트로 금방 소진되고, 그러면
+     sha가 undefined가 되어 전체가 조용히 실패했다(실측: "API rate limit
+     exceeded") - 운영용 loader_mobile.js와 동일하게 이 조회를 없애고
+     main 브랜치 경로를 직접 받는다(대신 최대 5분 캐시 지연을 감수). */
   var repo = 'sonjjajang/isdc_reserve_bookmarklet';
+  var branch = 'main';
   var file = 'combined_mobile.js';
-  fetch('https://api.github.com/repos/' + repo + '/commits/main?_=' + Date.now(), { cache: 'no-store' })
-    .then(function (r) {
-      if (!r.ok) throw new Error('커밋 조회 실패 HTTP ' + r.status);
-      return r.json();
-    })
-    .then(function (commit) {
-      var sha = commit.sha;
-      return fetch('https://raw.githubusercontent.com/' + repo + '/' + sha + '/' + file, { cache: 'no-store' });
-    })
+  fetch('https://raw.githubusercontent.com/' + repo + '/' + branch + '/' + file, { cache: 'no-store' })
     .then(function (r) {
       if (!r.ok) throw new Error('소스 조회 실패 HTTP ' + r.status);
       return r.text();
