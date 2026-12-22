@@ -40,16 +40,49 @@ return str.replace('"__GJCS_ISLOGIN_PLACEHOLDER__"',JSON.stringify(__gjInitialIs
 /* 성남: 실제 사이트 화면(facilityInfo.do/reservationInfo.do 등)에서 시간표
    로드 실패 등으로 멈췄을 때 재접속용 버튼. res.isdc.co.kr 위에서 10분 이내
    저장값이 있으면 어떤 화면이 뜨든(평소 대시보드 포함) 항상 같이 띄운다.
-   처음엔 숨겨진 iframe으로 facilityInfo.do에 facId를 담아 POST해서 완전
-   자동으로 재진입을 시켰는데, 이미 한 번 성공한 세션 위에서 같은 facId로
-   또 요청을 보내면 사이트가 auto_detect.do("비정상 접근 탐지")로 리다이렉트
-   시키는 것을 실측으로 확인했다(2026-12-23) - 기존 iframe을 먼저 지우고
-   해봐도 동일해서 "동시 요청"이 아니라 "숨겨진 재요청 자체"가 원인으로
-   보인다. 그래서 완전 자동 재진입은 포기하고, 버튼을 누르면 사람이 직접
-   index.do로 돌아가는 것과 똑같이 실제 탭을 이동시킨다(사용자 제안,
-   2026-12-23) - 숨겨진 트릭이 전혀 없는 가장 자연스러운 동작이라 비정상
-   탐지에 걸릴 이유가 없다. 대신 코트/날짜는 자동으로 못 채워주고 사용자가
-   다시 선택해야 한다. */
+   1차: 숨겨진 iframe으로 facilityInfo.do에 facId를 바로 POST해서 완전
+   자동으로 재진입 - 이미 한 번 성공한 세션 위에서 같은 facId로 또 요청을
+   보내면 사이트가 auto_detect.do("비정상 접근 탐지")로 리다이렉트시키는
+   것을 확인(2026-12-23). 기존 iframe을 먼저 지우고 해봐도 동일해서
+   "동시 요청"이 아니라 "숨겨진 재요청 자체"가 원인으로 의심됨.
+   2차 실험(현재, 2026-12-23): facilityInfo.do로 바로 POST하지 않고,
+   같은 iframe에서 먼저 index.do를 한 번 들렀다가(실제 사람이 홈에서
+   출발하는 것과 같은 모양을 만들어서) 그 다음에 facilityInfo.do로
+   POST해본다 - index.do 경유가 원인 추정을 바꾸는지 분석용으로 시도.
+   이것도 비정상 탐지에 걸리면 "숨겨진 재요청" 자체가 원인이 맞는
+   것이고, 그러면 완전 자동화는 포기하고 실제 탭 이동(location.href)
+   방식으로 되돌려야 한다. */
+function __tnmReentryHiddenIframe(name){
+var f=document.createElement('iframe');
+f.name=name;
+f.style.cssText='position:absolute;width:0;height:0;border:0;left:-9999px;top:-9999px;';
+document.body.appendChild(f);
+return f;
+}
+function __tnmReentryWaitReady(iframe,timeoutMs,checkFn){
+return new Promise(function(resolve,reject){
+var start=Date.now();
+(function poll(){
+var doc;
+try{doc=iframe.contentDocument||(iframe.contentWindow&&iframe.contentWindow.document);}catch(e){}
+try{if(doc&&doc.readyState!=='loading'&&checkFn(doc,iframe.contentWindow)){resolve();return;}}catch(e){}
+if(Date.now()-start>(timeoutMs||15000)){reject(new Error('응답 시간 초과'));return;}
+setTimeout(poll,50);
+})();
+});
+}
+function __tnmReentrySubmitForm(doc,url,params,target){
+var form=doc.createElement('form');
+form.method='POST';form.action=url;if(target)form.target=target;
+Object.keys(params).forEach(function(k){
+var inp=doc.createElement('input');
+inp.type='hidden';inp.name=k;inp.value=params[k];
+form.appendChild(inp);
+});
+doc.body.appendChild(form);
+form.submit();
+doc.body.removeChild(form);
+}
 function __tnmContSummary(c){
 function p2(n){return (n<10?'0':'')+n;}
 var parts=[];
@@ -63,21 +96,88 @@ if(document.getElementById('__tnm_reentry_btn'))return;
 var btn=document.createElement('button');
 btn.id='__tnm_reentry_btn';
 btn.textContent='🔄 다시 접속 ('+__tnmContSummary(cont)+')';
-btn.title='index.do로 이동합니다 - 코트/날짜는 직접 다시 선택해주세요';
+btn.title='index.do를 거쳐 자동으로 재진입합니다 (실험 중)';
 btn.style.cssText='position:fixed;top:calc(14px + env(safe-area-inset-top,0px));right:14px;z-index:2147483647;max-width:calc(100vw - 28px);padding:14px 18px;background:#1d4ed8;color:#fff;border:none;border-radius:999px;font-size:13px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,0.35);cursor:pointer;';
 btn.addEventListener('click',function(){
 btn.disabled=true;
-btn.textContent='⏳ 이동 중...';
+btn.textContent='⏳ 접속 중...';
 __tnmReenter(cont,btn);
 });
 document.body.appendChild(btn);
 }
 function __tnmLogSafe(msg,level){try{if(window.__tnmLog)window.__tnmLog(msg,level);}catch(e){}}
+function __tnmWaitIframeLoad(iframe,timeoutMs){
+return new Promise(function(resolve,reject){
+var done=false;
+var timer=setTimeout(function(){if(!done){done=true;reject(new Error('index.do 로드 시간 초과'));}},timeoutMs||15000);
+iframe.addEventListener('load',function onload(){
+if(done)return;
+done=true;
+clearTimeout(timer);
+iframe.removeEventListener('load',onload);
+resolve();
+});
+});
+}
+function __tnmReentryDiag(iframe){
+var diag='';
+try{
+var idoc2=iframe.contentDocument||(iframe.contentWindow&&iframe.contentWindow.document);
+var ihref='';
+try{ihref=iframe.contentWindow&&iframe.contentWindow.location&&iframe.contentWindow.location.href;}catch(e3){ihref='(읽기 실패: '+e3.message+')';}
+var ititle=(idoc2&&idoc2.title)||'';
+var itext=((idoc2&&idoc2.body&&idoc2.body.innerText)||'').slice(0,200).replace(/\s+/g,' ');
+diag=' [진단: url='+ihref+', title="'+ititle+'", body="'+itext+'"]';
+}catch(e2){diag=' [진단 수집 실패: '+e2.message+']';}
+return diag;
+}
 function __tnmReenter(cont,btn){
-try{if(window.__tnmLogLineCount)window.__tnmReenterLogFrom=window.__tnmLogLineCount();}catch(e){}
-__tnmLogSafe('다시 접속: index.do로 이동 (이전 선택: '+__tnmContSummary(cont)+')','info');
-try{if(window.__tnmSendLogToSheet)window.__tnmSendLogToSheet(window.__tnmReenterLogFrom||0);}catch(e){}
-location.href='https://res.isdc.co.kr/index.do';
+var __logFrom=0;
+try{if(window.__tnmLogLineCount)__logFrom=window.__tnmLogLineCount();}catch(e){}
+function __flushLog(){try{if(window.__tnmSendLogToSheet)window.__tnmSendLogToSheet(__logFrom);}catch(e){}}
+__tnmLogSafe('다시 접속(실험): index.do 경유 자동 재진입 시작 (facId='+cont.facId+', date='+cont.date+')','info');
+try{
+var __oldFrames=document.querySelectorAll('iframe');
+for(var __oi=0;__oi<__oldFrames.length;__oi++){
+var __ofn=__oldFrames[__oi].name||'';
+if(__ofn.indexOf('__tnm_chain_')===0||__ofn.indexOf('__tnm_reenter_')===0){
+try{__oldFrames[__oi].remove();}catch(e2){}
+}
+}
+}catch(e){}
+var ifname='__tnm_reenter_'+Date.now();
+var iframe=__tnmReentryHiddenIframe(ifname);
+iframe.src='https://res.isdc.co.kr/index.do';
+return __tnmWaitIframeLoad(iframe,15000).then(function(){
+__tnmLogSafe('다시 접속(실험): index.do 로드 완료, facilityInfo.do로 진입 시도','info');
+var idoc0=iframe.contentDocument||iframe.contentWindow.document;
+var ready=__tnmReentryWaitReady(iframe,15000,function(doc){return !!doc.getElementById('resmove_form');});
+__tnmReentrySubmitForm(idoc0,'https://res.isdc.co.kr/facilityInfo.do',{facId:cont.facId},null);
+return ready;
+}).then(function(){
+var idoc=iframe.contentDocument||iframe.contentWindow.document;
+var dateInput=idoc.getElementById('resdate');
+var rform=idoc.getElementById('resmove_form');
+if(!dateInput||!rform)throw new Error('resmove_form을 찾을 수 없음');
+dateInput.value=cont.date;
+var navigated=__tnmReentryWaitReady(iframe,15000,function(doc,win){return !!(win&&win.jQuery&&doc.getElementById('reservationInfoForm'));});
+rform.submit();
+return navigated.then(function(){
+iframe.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;z-index:999999;background:#fff;';
+try{btn.remove();}catch(e){}
+try{sessionStorage.removeItem('__tnm_mobile_continue');}catch(e){}
+__tnmLogSafe('다시 접속(실험): 성공 - index.do 경유로도 비정상 탐지 없이 진입됨','info');
+__flushLog();
+});
+}).catch(function(e){
+var diag=__tnmReentryDiag(iframe);
+try{iframe.remove();}catch(e2){}
+btn.disabled=false;
+btn.textContent='⚠ 실패 - 다시 시도';
+__tnmLogSafe('다시 접속(실험) 실패: '+e.message+diag,'error');
+__flushLog();
+alert('재접속 실패: '+e.message);
+});
 }
 /* 대시보드 자신의 스크립트(document.write 이후, 완전히 새 <script> 컨텍스트)는
    이 IIFE 클로저 안의 함수를 직접 참조할 수 없으므로, window에 심어서
