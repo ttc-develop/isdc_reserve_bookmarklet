@@ -106,6 +106,21 @@ var __logFrom=0;
 try{if(window.__tnmLogLineCount)__logFrom=window.__tnmLogLineCount();}catch(e){}
 function __flushLog(){try{if(window.__tnmSendLogToSheet)window.__tnmSendLogToSheet(__logFrom);}catch(e){}}
 __tnmLogSafe('다시 접속 재시도 시작 (facId='+cont.facId+', date='+cont.date+')','info');
+/* 기존(성공했던) 진입 체인의 iframe이 화면만 숨겨진 채 그대로 살아있으면,
+   같은 세션(쿠키 공유)으로 두 개의 브라우징 컨텍스트가 동시에 사이트에
+   요청을 보내는 상태가 된다 - 실측 결과 이게 사이트의 "비정상 접근 탐지"
+   (auto_detect.do로 리다이렉트)를 유발하는 것으로 의심됨(2026-12-23).
+   새로 진입하기 전에 이전 체인/재접속 iframe을 전부 제거해서, 항상 하나의
+   컨텍스트만 사이트와 통신하게 한다. */
+try{
+var __oldFrames=document.querySelectorAll('iframe');
+for(var __oi=0;__oi<__oldFrames.length;__oi++){
+var __ofn=__oldFrames[__oi].name||'';
+if(__ofn.indexOf('__tnm_chain_')===0||__ofn.indexOf('__tnm_reenter_')===0){
+try{__oldFrames[__oi].remove();}catch(e2){}
+}
+}
+}catch(e){}
 var ifname='__tnm_reenter_'+Date.now();
 var iframe=__tnmReentryHiddenIframe(ifname);
 var ready=__tnmReentryWaitReady(iframe,15000,function(doc){return !!doc.getElementById('resmove_form');});
