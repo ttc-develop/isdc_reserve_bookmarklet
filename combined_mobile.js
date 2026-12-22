@@ -59,11 +59,24 @@ if(c.courtName)parts.push(c.courtName);
 return parts.join(' · ')||'이전 설정';
 }
 function __tnmShowReentryButton(cont){
+if(!document.getElementById('__tnm_home_btn')){
+var homeBtn=document.createElement('button');
+homeBtn.id='__tnm_home_btn';
+homeBtn.textContent='🏠 홈';
+homeBtn.title='저장된 조건을 지우고 index.do로 이동합니다 - 새로 선택하실 때 사용';
+homeBtn.style.cssText='position:fixed;top:calc(14px + env(safe-area-inset-top,0px));left:14px;z-index:2147483647;padding:14px 18px;background:#374151;color:#fff;border:none;border-radius:999px;font-size:13px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,0.35);cursor:pointer;';
+homeBtn.addEventListener('click',function(){
+try{sessionStorage.removeItem('__tnm_mobile_continue');}catch(e){}
+__tnmLogSafe('홈으로 이동 (저장된 조건 삭제)','info');
+location.href='https://res.isdc.co.kr/index.do';
+});
+document.body.appendChild(homeBtn);
+}
 if(document.getElementById('__tnm_reentry_btn'))return;
 var btn=document.createElement('button');
 btn.id='__tnm_reentry_btn';
 btn.textContent='🔄 다시 접속 ('+__tnmContSummary(cont)+')';
-btn.title='index.do로 이동합니다 - 코트/날짜는 직접 다시 선택해주세요';
+btn.title='index.do로 이동 후, 북마크릿을 다시 누르면 같은 조건으로 자동 재진입합니다';
 btn.style.cssText='position:fixed;top:calc(14px + env(safe-area-inset-top,0px));right:14px;z-index:2147483647;max-width:calc(100vw - 28px);padding:14px 18px;background:#1d4ed8;color:#fff;border:none;border-radius:999px;font-size:13px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,0.35);cursor:pointer;';
 btn.addEventListener('click',function(){
 btn.disabled=true;
