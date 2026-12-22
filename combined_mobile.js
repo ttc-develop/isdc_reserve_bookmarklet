@@ -126,10 +126,19 @@ __tnmLogSafe('다시 접속 성공','info');
 __flushLog();
 });
 }).catch(function(e){
+var diag='';
+try{
+var idoc2=iframe.contentDocument||(iframe.contentWindow&&iframe.contentWindow.document);
+var ihref='';
+try{ihref=iframe.contentWindow&&iframe.contentWindow.location&&iframe.contentWindow.location.href;}catch(e3){ihref='(읽기 실패: '+e3.message+')';}
+var ititle=(idoc2&&idoc2.title)||'';
+var itext=((idoc2&&idoc2.body&&idoc2.body.innerText)||'').slice(0,200).replace(/\s+/g,' ');
+diag=' [진단: url='+ihref+', title="'+ititle+'", body="'+itext+'"]';
+}catch(e2){diag=' [진단 수집 실패: '+e2.message+']';}
 try{iframe.remove();}catch(e2){}
 btn.disabled=false;
 btn.textContent='⚠ 실패 - 다시 시도';
-__tnmLogSafe('다시 접속 실패: '+e.message,'error');
+__tnmLogSafe('다시 접속 실패: '+e.message+diag,'error');
 __flushLog();
 alert('재접속 실패: '+e.message);
 });
